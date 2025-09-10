@@ -1,0 +1,7 @@
+com\example\sim\internal\InternalService.class
+com\example\sim\mock\Mock3PLController.class
+com\example\sim\SimulatorApp.class
+com\example\sim\controller\OrderController.class
+com\example\sim\integration\ThirdPartyLogisticsService.class
+com\example\sim\internal\InMemoryOrders.class
+com\example\sim\domain\Order.class

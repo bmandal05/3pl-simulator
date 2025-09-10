@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Warehouse Management Dashboard</title>
+    <style>
+        body, html { margin:0; padding:0; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color:#f4f6f8; }
+        a{text-decoration:none; color:inherit;}
+        button{cursor:pointer;}
+
+        /* Sidebar */
+        .sidebar {width:220px;height:100vh;background-color:#1f3a93;color:#fff;position:fixed;top:0;left:0;display:flex;flex-direction:column;}
+        .sidebar h2{text-align:center;padding:20px 0;margin:0;border-bottom:1px solid rgba(255,255,255,0.2);}
+        .sidebar a{padding:15px 20px;display:block;border-bottom:1px solid rgba(255,255,255,0.1);}
+        .sidebar a:hover{background-color:#2e5aa7;}
+
+        /* Main content */
+        .main {margin-left:220px;padding:20px;}
+
+        /* Top bar */
+        .top-bar {display:flex;justify-content:space-between;margin-bottom:15px;}
+        .top-bar input[type="text"] {width:60%;padding:8px;border-radius:5px;border:1px solid #ccc;}
+        .top-bar button {padding:8px 12px;margin-left:5px;border-radius:5px;border:none;background-color:#27ae60;color:white;}
+
+        /* Action buttons */
+        .action-buttons {margin-bottom:10px;}
+        .action-buttons button {margin-right:5px;color:white;border:none;border-radius:5px;padding:8px 12px;}
+        .action-buttons .manage {background-color:#2980b9;}
+        .action-buttons .create {background-color:#27ae60;}
+        .action-buttons .allocate {background-color:#16a085;}
+        .action-buttons .batch {background-color:#8e44ad;}
+        .action-buttons .documents {background-color:#f39c12;}
+        .action-buttons .import {background-color:#d35400;}
+        .action-buttons .options {background-color:#7f8c8d;}
+
+        /* Table */
+        table {width:100%;border-collapse:collapse;background-color:#fff;border-radius:5px;overflow:hidden;}
+        th, td {padding:12px;text-align:left;border-bottom:1px solid #ddd;}
+        th {background-color:#3498db;color:white;}
+        tr:hover {background-color:#f1f1f1;}
+        td input[type="checkbox"]{transform:scale(1.2);}
+        .total-results {margin-bottom:10px;font-weight:bold;}
+        .action-col button {padding:5px 10px;margin-right:3px;background-color:#27ae60;color:white;border-radius:4px;border:none;}
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>Warehouse</h2>
+    <a href="#">Orders</a>
+    <a href="#">Receipts</a>
+    <a href="#">Inventory</a>
+    <a href="#">Returns</a>
+    <a href="#">Purchase Orders</a>
+    <a href="#">Reports</a>
+    <a href="#">Users</a>
+    <a href="#">Customers</a>
+    <a href="#">Items</a>
+    <a href="#">Warehouse</a>
+    <a href="#">Admin</a>
+</div>
+
+<div class="main">
+    <div class="top-bar">
+        <input type="text" id="searchInput" placeholder="Search orders..." oninput="filterTable()">
+        <div>
+            <button onclick="fetchOrders()">Refresh</button>
+            <button onclick="clearSearch()">Clear</button>
+            <button onclick="saveView()">Save View</button>
+        </div>
+    </div>
+
+    <div class="action-buttons">
+        <button class="manage" onclick="batchAction('manage')">Manage</button>
+        <button class="create" onclick="showCreateOrder()">Create</button>
+        <button class="allocate" onclick="batchAction('allocate')">Allocate</button>
+        <button class="batch" onclick="batchAction('batch')">Batch</button>
+        <button class="documents" onclick="batchAction('documents')">Documents</button>
+        <button class="import" onclick="importOrders()">Import</button>
+        <button class="options" onclick="batchAction('options')">Options</button>
+    </div>
+
+    <div class="total-results" id="totalResults">Total Results: 0</div>
+
+    <table id="ordersTable">
+        <thead>
+            <tr>
+                <th><input type="checkbox" id="selectAll" onclick="toggleAll(this)"></th>
+                <th>Customer</th>
+                <th>Warehouse</th>
+                <th>Transaction</th>
+                <th>Reference</th>
+                <th>Created Date</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+    const ordersTableBody = document.querySelector("#ordersTable tbody");
+    const totalResults = document.getElementById("totalResults");
+    let orders = [];
+
+    async function fetchOrders() {
+        try {
+            const res = await fetch("/api/orders");
+            orders = await res.json();
+            renderTable();
+        } catch (err) {
+            console.error("Error fetching orders:", err);
+            alert("Failed to fetch orders from backend");
+        }
+    }
+
+    function renderTable() {
+        ordersTableBody.innerHTML = "";
+        orders.forEach(order => {
+            const row = document.createElement("tr");
+            row.innerHTML = `
+                <td><input type="checkbox" data-id="${order.orderId}"></td>
+                <td>${order.customerName || "N/A"}</td>
+                <td>${order.warehouse || "WH-01"}</td>
+                <td>${order.status}</td>
+                <td>${order.orderId}</td>
+                <td>${new Date(order.createdAt).toLocaleString()}</td>
+                <td class="action-col">
+                    ${order.status === "CREATED" ? `<button onclick="shipOrder('${order.orderId}')">Ship</button>` : "-"}
+                    <button onclick="manageOrder('${order.orderId}')">Manage</button>
+                    <button onclick="allocateOrder('${order.orderId}')">Allocate</button>
+                    <button onclick="viewDocuments('${order.orderId}')">Documents</button>
+                    <button onclick="updateOptions('${order.orderId}')">Options</button>
+                </td>
+            `;
+            ordersTableBody.appendChild(row);
+        });
+        totalResults.textContent = `Total Results: ${orders.length}`;
+    }
+
+    function toggleAll(source) {
+        const checkboxes = document.querySelectorAll("#ordersTable tbody input[type='checkbox']");
+        checkboxes.forEach(cb => cb.checked = source.checked);
+    }
+
+    function filterTable() {
+        const searchTerm = document.getElementById("searchInput").value.toLowerCase();
+        Array.from(ordersTableBody.rows).forEach(row => {
+            const text = row.innerText.toLowerCase();
+            row.style.display = text.includes(searchTerm) ? "" : "none";
+        });
+    }
+
+    function clearSearch() {
+        document.getElementById("searchInput").value = "";
+        filterTable();
+    }
+
+    function saveView() {
+        alert("View saved! (demo)");
+    }
+
+    async function showCreateOrder() {
+        const product = prompt("Enter product name:");
+        const qty = prompt("Enter quantity:");
+        if (product && qty) {
+            const res = await fetch(`/api/orders?product=${encodeURIComponent(product)}&quantity=${qty}`, { method: "POST" });
+            const data = await res.json();
+            alert(`Order created: ${data.orderId}`);
+            fetchOrders();
+        }
+    }
+
+    async function shipOrder(orderId) {
+        await fetch(`/api/orders/${orderId}/ship`, { method: "POST" });
+        fetchOrders();
+    }
+
+    async function manageOrder(orderId) {
+        await fetch(`/api/orders/${orderId}/manage`, { method: "POST" });
+        fetchOrders();
+    }
+
+    async function allocateOrder(orderId) {
+        await fetch(`/api/orders/${orderId}/allocate`, { method: "POST" });
+        fetchOrders();
+    }
+
+    async function viewDocuments(orderId) {
+        const res = await fetch(`/api/orders/${orderId}/documents`);
+        const docs = await res.json();
+        alert("Documents: " + docs.join(", "));
+    }
+
+    async function updateOptions(orderId) {
+        const priority = prompt("Set priority (High, Medium, Low):");
+        if(priority) {
+            await fetch(`/api/orders/${orderId}/options`, {
+                method:"POST",
+                headers: {"Content-Type":"application/json"},
+                body: JSON.stringify({priority})
+            });
+            fetchOrders();
+        }
+    }
+
+    async function batchAction(action) {
+        const selected = Array.from(document.querySelectorAll("#ordersTable tbody input[type='checkbox']:checked"))
+            .map(cb => cb.dataset.id);
+        if(selected.length === 0) { alert("Select orders first"); return; }
+
+        let url = `/api/orders/batch`;
+        let body = JSON.stringify({ action, orders:selected });
+
+        await fetch(url, { method:"POST", headers: {"Content-Type":"application/json"}, body });
+        alert(`Batch action "${action}" applied to ${selected.length} orders`);
+        fetchOrders();
+    }
+
+    async function importOrders() {
+        const newOrders = [{productName:"Monitor", quantity:3},{productName:"Keyboard", quantity:5}];
+        await fetch("/api/orders/import", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify(newOrders)
+        });
+        alert("Orders imported!");
+        fetchOrders();
+    }
+
+    fetchOrders(); // Load orders on page load
+</script>
+
+</body>
+</html>
